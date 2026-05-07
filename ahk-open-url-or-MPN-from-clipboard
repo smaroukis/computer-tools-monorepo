@@ -1,0 +1,67 @@
+#Requires AutoHotkey v2.0
+# CTL+OPT+L: Reads system clipboard and if it contains url -> opens in chrome, if contains electronic component part number ->  open part in digikey
+
+^!l:: {
+    clip := A_Clipboard
+
+    ; Clean only edge whitespace and invisible junk
+    clip := Trim(clip, " `t`r`n")
+    clip := RegExReplace(clip, "[\x{200B}-\x{200D}\x{FEFF}]")
+
+    if (clip = "")
+        return
+
+    ; URL -> open directly
+    if IsLikelyUrl(clip) {
+        if !RegExMatch(clip, "i)^https?://")
+            clip := "https://" . clip
+
+        Run('chrome.exe --new-tab "' . clip . '"')
+        return
+    }
+
+    ; No whitespace -> treat as MPN and URL-encode for DigiKey
+    if !RegExMatch(clip, "\s") {
+        url := "https://www.digikey.com/en/products/result?keywords=" . UriEncode(clip)
+        Run('chrome.exe --new-tab "' . url . '"')
+        return
+    }
+
+    MsgBox("Clipboard did not look like a URL or single-token part number:`n`n" . clip)
+}
+
+IsLikelyUrl(str)
+{
+    if RegExMatch(str, "\s")
+        return false
+
+    if RegExMatch(str, "i)^https?://")
+        return true
+
+    return RegExMatch(str, "i)^[A-Za-z0-9.-]+\.[A-Za-z]{2,}([/:?#][^\s]*)?$")
+}
+
+UriEncode(str)
+{
+    static chars := "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-._~"
+    encoded := ""
+
+    Loop Parse, str
+    {
+        ch := A_LoopField
+        if InStr(chars, ch)
+        {
+            encoded .= ch
+        }
+        else
+        {
+            bytes := StrPut(ch, "UTF-8")
+            buf := Buffer(bytes)
+            StrPut(ch, buf, "UTF-8")
+            Loop bytes - 1
+                encoded .= "%" . Format("{:02X}", NumGet(buf, A_Index - 1, "UChar"))
+        }
+    }
+
+    return encoded
+}
